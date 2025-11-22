@@ -3,11 +3,11 @@ import { useAuth } from '../AuthContext';
 import { useCache } from '../CacheContext';
 import { AdminOnly } from '../RoleGuard';
 import { api } from '../api';
-import { Plus, Edit2, Search, Lock } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, Lock } from 'lucide-react';
 
 export const Products = () => {
   const { canEditMasterData } = useAuth();
-  const { getProducts, getWarehouses, getLocations, addProduct, updateProductCache } = useCache();
+  const { getProducts, getWarehouses, getLocations, addProduct, updateProductCache, removeProduct } = useCache();
   const [products, setProducts] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -76,6 +76,26 @@ export const Products = () => {
       opening_stock_qty: product.opening_stock_qty
     });
     setShowModal(true);
+  };
+
+  const handleDelete = async (product) => {
+    if (!window.confirm(`Are you sure you want to delete product "${product.name}" (${product.sku})?\n\nThis action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      // Optimistic update
+      removeProduct(product.id);
+      setProducts(prev => prev.filter(p => p.id !== product.id));
+      
+      await api.deleteProduct(product.id);
+      alert('Product deleted successfully');
+    } catch (error) {
+      console.error('Delete failed:', error);
+      alert(error.response?.data?.detail || error.message || 'Failed to delete product');
+      // Reload data to recover from failed deletion
+      loadData();
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -181,13 +201,22 @@ export const Products = () => {
                   <td className="py-3 px-4 text-right">{product.min_stock}</td>
                   <AdminOnly>
                     <td className="py-3 px-4">
-                      <button
-                        onClick={() => handleEdit(product)}
-                        className="text-blue-600 hover:text-blue-700 transition"
-                        title="Edit product"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleEdit(product)}
+                          className="text-blue-600 hover:text-blue-700 transition"
+                          title="Edit product"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(product)}
+                          className="text-red-600 hover:text-red-700 transition"
+                          title="Delete product"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </AdminOnly>
                 </tr>

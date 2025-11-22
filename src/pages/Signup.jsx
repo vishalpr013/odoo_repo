@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
-import { UserPlus } from 'lucide-react';
+import logo from '../assets/logo.jpg';
 
 export const Signup = () => {
   const [name, setName] = useState('');
@@ -46,13 +46,11 @@ export const Signup = () => {
     <div className="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 flex items-center justify-center p-4">
       <div className="bg-white rounded-lg shadow-2xl p-8 w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="flex justify-center mb-4">
-            <div className="bg-green-600 p-3 rounded-full">
-              <UserPlus className="w-8 h-8 text-white" />
-            </div>
+          <div className="flex justify-center mb-6">
+            <img src={logo} alt="StockTrace" className="h-20" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">Create Account</h1>
-          <p className="text-gray-600 mt-2">Sign up for Inventory Manager</p>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Create Account</h1>
+          <p className="text-gray-600">Sign up for StockTrace</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">

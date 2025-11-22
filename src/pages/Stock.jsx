@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { useAuth } from '../AuthContext';
 
 export const Stock = () => {
-  const { getWarehouses, getProducts } = useCache();
+  const { getWarehouses, getProducts, invalidateCache } = useCache();
   const [searchParams] = useSearchParams();
-  const [stock, setStock] = useState([]);
+  const [allStock, setAllStock] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState({
     product_id: searchParams.get('product_id') || '',
     warehouse_id: '',
@@ -22,7 +23,7 @@ export const Stock = () => {
 
   useEffect(() => {
     loadStock();
-  }, [filters]);
+  }, []);
 
   const loadMasterData = async () => {
     const [whs, prods] = await Promise.all([getWarehouses(), getProducts()]);
@@ -31,17 +32,52 @@ export const Stock = () => {
   };
 
   const loadStock = async () => {
-    const data = await api.getStock(filters);
-    setStock(data);
+    setLoading(true);
+    try {
+      const data = await api.getStock({});
+      setAllStock(data);
+    } catch (error) {
+      console.error('Failed to load stock:', error);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  // Filter stock in memory for instant results
+  const stock = useMemo(() => {
+    let filtered = allStock;
+
+    if (filters.product_id) {
+      filtered = filtered.filter(s => s.product_id === filters.product_id);
+    }
+
+    if (filters.warehouse_id) {
+      filtered = filtered.filter(s => s.warehouse_id === filters.warehouse_id);
+    }
+
+    if (filters.category) {
+      // Get product IDs in this category
+      const categoryProductIds = products
+        .filter(p => p.category === filters.category)
+        .map(p => p.id);
+      filtered = filtered.filter(s => categoryProductIds.includes(s.product_id));
+    }
+
+    return filtered;
+  }, [allStock, filters, products]);
 
   const categories = [...new Set(products.map(p => p.category))];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Stock Overview</h1>
-        <p className="text-gray-600 mt-1">Current inventory levels across all locations</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Stock Overview</h1>
+          <p className="text-gray-600 mt-1">Current inventory levels across all locations</p>
+        </div>
+        <div className="text-sm text-gray-500">
+          {loading ? 'Loading...' : `${stock.length} items`}
+        </div>
       </div>
 
       <div className="bg-white rounded-lg shadow-md p-6">

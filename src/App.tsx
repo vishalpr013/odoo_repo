@@ -18,7 +18,11 @@ import { Transfers } from './pages/Transfers';
 import { Adjustments } from './pages/Adjustments';
 import { UserManagement } from './pages/UserManagement';
 
-function PrivateRoute({ children }) {
+interface PrivateRouteProps {
+  children: React.ReactNode;
+}
+
+function PrivateRoute({ children }: PrivateRouteProps) {
   const { user, loading } = useAuth();
 
   if (loading) {

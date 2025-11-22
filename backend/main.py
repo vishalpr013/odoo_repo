@@ -13,7 +13,7 @@ from auth import (
     allow_staff
 )
 
-app = FastAPI(title="Inventory Management API")
+app = FastAPI(title="StockTrace API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -526,6 +526,52 @@ def update_product(product_id: str, product: ProductCreate, current_user: dict =
         if not result:
             raise HTTPException(status_code=404, detail="Product not found")
         return dict(result)
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.delete("/products/{product_id}")
+def delete_product(product_id: str, current_user: dict = Depends(require_admin)):
+    """Delete product (Admin only)"""
+    conn, cursor = get_db_cursor()
+    try:
+        # Check if product has stock
+        cursor.execute(
+            """SELECT COUNT(*) as count FROM current_stock 
+               WHERE product_id = %s AND quantity > 0""",
+            (product_id,)
+        )
+        stock_count = cursor.fetchone()
+        
+        if stock_count and stock_count['count'] > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot delete product. It has stock in {stock_count['count']} location(s). Please clear stock first."
+            )
+        
+        # Check if product is used in any document lines
+        cursor.execute(
+            """SELECT COUNT(*) as count FROM document_lines 
+               WHERE product_id = %s""",
+            (product_id,)
+        )
+        doc_count = cursor.fetchone()
+        
+        if doc_count and doc_count['count'] > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot delete product. It is referenced in {doc_count['count']} document line(s). This product has transaction history."
+            )
+        
+        # Delete the product
+        cursor.execute("DELETE FROM products WHERE id = %s RETURNING id, name", (product_id,))
+        deleted = cursor.fetchone()
+        
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Product not found")
+        
+        conn.commit()
+        return {"message": f"Product '{deleted['name']}' deleted successfully"}
     finally:
         cursor.close()
         conn.close()

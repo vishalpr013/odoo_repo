@@ -191,6 +191,12 @@ export const CacheProvider = ({ children }) => {
     );
   }, [updateCache]);
 
+  const removeProduct = useCallback((id) => {
+    updateCache('products', (current) =>
+      current ? current.filter(p => p.id !== id) : current
+    );
+  }, [updateCache]);
+
   const addUser = useCallback((user) => {
     updateCache('users', (current) => 
       current ? [...current, user] : [user]
@@ -253,6 +259,7 @@ export const CacheProvider = ({ children }) => {
       current ? current.map(p => p.id === product.id ? product : p) : current
     ),
     addProduct,
+    removeProduct,
     addUser,
     updateUser,
     updateUserCache: (user) => updateCache('users', (current) =>

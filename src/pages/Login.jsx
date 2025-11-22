@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
-import { LogIn } from 'lucide-react';
+import logo from '../assets/logo.jpg';
 
 export const Login = () => {
   const [email, setEmail] = useState('');
@@ -20,7 +20,9 @@ export const Login = () => {
       await login(email, password);
       navigate('/dashboard');
     } catch (err) {
-      setError('Invalid email or password');
+      // Check if it's an approval pending error
+      const errorMessage = err.response?.data?.detail || err.message || 'Invalid email or password';
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -30,19 +32,25 @@ export const Login = () => {
     <div className="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 flex items-center justify-center p-4">
       <div className="bg-white rounded-lg shadow-2xl p-8 w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="flex justify-center mb-4">
-            <div className="bg-blue-600 p-3 rounded-full">
-              <LogIn className="w-8 h-8 text-white" />
-            </div>
+          <div className="flex justify-center mb-6">
+            <img src={logo} alt="StockTrace" className="h-20" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">Inventory Manager</h1>
           <p className="text-gray-600 mt-2">Sign in to your account</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
-              {error}
+            <div className={`border px-4 py-3 rounded ${
+              error.includes('pending approval') || error.includes('pending')
+                ? 'bg-yellow-50 border-yellow-200 text-yellow-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}>
+              <div className="flex items-start">
+                <svg className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                </svg>
+                <span>{error}</span>
+              </div>
             </div>
           )}
 
@@ -89,10 +97,6 @@ export const Login = () => {
             </Link>
           </div>
 
-          <div className="text-center text-sm text-gray-600 pt-4 border-t">
-            <p>Demo credentials:</p>
-            <p className="font-mono text-xs mt-1">admin@inventory.com / admin123</p>
-          </div>
         </form>
       </div>
     </div>

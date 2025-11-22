@@ -7,6 +7,7 @@ import {
   TrendingDown, FileText, Truck, ArrowLeftRight, Settings as SettingsIcon,
   LogOut, User, Shield
 } from 'lucide-react';
+import logo from './assets/logo-horizontal.svg';
 
 export const Layout = () => {
   const { user, logout } = useAuth();
@@ -37,7 +38,9 @@ export const Layout = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center flex-1">
-              <h1 className="text-xl font-bold">Inventory Manager</h1>
+              <Link to="/dashboard" className="flex items-center hover:opacity-80 transition">
+                <img src={logo} alt="StockTrace" className="h-10" />
+              </Link>
               <div className="ml-8 flex-1 max-w-md">
                 <SearchBar />
               </div>

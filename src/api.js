@@ -147,6 +147,20 @@ export const api = {
     return response.json();
   },
 
+  async deleteProduct(id) {
+    const response = await fetch(`${API_URL}/products/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      const error = new Error(errorData.detail || 'Failed to delete product');
+      error.response = { data: errorData };
+      throw error;
+    }
+    return response.json();
+  },
+
   async getDocuments(type, status, warehouseId) {
     let url = `${API_URL}/${type}`;
     const params = new URLSearchParams();
