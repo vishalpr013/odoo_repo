@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { AlertTriangle } from 'lucide-react';
 
 export const LowStock = () => {
+  const { getWarehouses } = useCache();
   const [lowStock, setLowStock] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState('');
@@ -16,7 +18,7 @@ export const LowStock = () => {
   }, [selectedWarehouse]);
 
   const loadWarehouses = async () => {
-    const data = await api.getWarehouses();
+    const data = await getWarehouses();
     setWarehouses(data);
   };
 

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import { useCache } from '../CacheContext';
+import { AdminOnly } from '../RoleGuard';
 import { api } from '../api';
-import { Plus, Edit2, Search } from 'lucide-react';
+import { Plus, Edit2, Search, Lock } from 'lucide-react';
 
 export const Products = () => {
-  const { isAdmin } = useAuth();
+  const { canEditMasterData } = useAuth();
+  const { getProducts, getWarehouses, getLocations, addProduct, updateProductCache } = useCache();
   const [products, setProducts] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -31,9 +34,9 @@ export const Products = () => {
   const loadData = async () => {
     try {
       const [productsData, warehousesData, locationsData] = await Promise.all([
-        api.getProducts(),
-        api.getWarehouses(),
-        api.getLocations()
+        getProducts(),
+        getWarehouses(),
+        getLocations()
       ]);
       setProducts(productsData);
       setWarehouses(warehousesData);
@@ -85,14 +88,26 @@ export const Products = () => {
       };
 
       if (editingProduct) {
+        // Optimistic update
+        const updatedProduct = { ...editingProduct, ...payload };
+        updateProductCache(updatedProduct);
+        setProducts(prev => prev.map(p => p.id === editingProduct.id ? updatedProduct : p));
+        
+        // API call
         await api.updateProduct(editingProduct.id, payload);
       } else {
-        await api.createProduct(payload);
+        // API call first to get ID
+        const newProduct = await api.createProduct(payload);
+        
+        // Update cache
+        addProduct(newProduct);
+        setProducts(prev => [...prev, newProduct]);
       }
       setShowModal(false);
-      loadData();
     } catch (error) {
       alert('Failed to save product: ' + error.message);
+      // Reload on error to fix optimistic update
+      loadData();
     }
   };
 
@@ -111,9 +126,17 @@ export const Products = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Products</h1>
-          <p className="text-gray-600 mt-1">Manage your product catalog</p>
+          <p className="text-gray-600 mt-1">
+            Manage your product catalog
+            {!canEditMasterData && (
+              <span className="ml-2 text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded">
+                <Lock className="w-3 h-3 inline mr-1" />
+                View Only
+              </span>
+            )}
+          </p>
         </div>
-        {isAdmin && (
+        <AdminOnly>
           <button
             onClick={handleAdd}
             className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
@@ -121,7 +144,7 @@ export const Products = () => {
             <Plus className="w-5 h-5" />
             <span>Add Product</span>
           </button>
-        )}
+        </AdminOnly>
       </div>
 
       <div className="bg-white rounded-lg shadow-md p-6">
@@ -145,7 +168,7 @@ export const Products = () => {
                 <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Category</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">UoM</th>
                 <th className="text-right py-3 px-4 text-sm font-medium text-gray-700">Min Stock</th>
-                {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Actions</th>}
+                {canEditMasterData && <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -156,16 +179,17 @@ export const Products = () => {
                   <td className="py-3 px-4">{product.category}</td>
                   <td className="py-3 px-4">{product.uom}</td>
                   <td className="py-3 px-4 text-right">{product.min_stock}</td>
-                  {isAdmin && (
+                  <AdminOnly>
                     <td className="py-3 px-4">
                       <button
                         onClick={() => handleEdit(product)}
-                        className="text-blue-600 hover:text-blue-700"
+                        className="text-blue-600 hover:text-blue-700 transition"
+                        title="Edit product"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                     </td>
-                  )}
+                  </AdminOnly>
                 </tr>
               ))}
             </tbody>

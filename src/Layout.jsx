@@ -1,10 +1,11 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { SearchBar } from './SearchBar';
+import { AdminOnly } from './RoleGuard';
 import {
   LayoutDashboard, Package, Warehouse, MapPin, Box,
   TrendingDown, FileText, Truck, ArrowLeftRight, Settings as SettingsIcon,
-  LogOut, User
+  LogOut, User, Shield
 } from 'lucide-react';
 
 export const Layout = () => {
@@ -26,7 +27,8 @@ export const Layout = () => {
     { path: '/receipts', label: 'Receipts', icon: FileText },
     { path: '/deliveries', label: 'Deliveries', icon: Truck },
     { path: '/transfers', label: 'Transfers', icon: ArrowLeftRight },
-    { path: '/adjustments', label: 'Adjustments', icon: SettingsIcon }
+    { path: '/adjustments', label: 'Adjustments', icon: SettingsIcon },
+    { path: '/users', label: 'Users', icon: Shield, adminOnly: true }
   ];
 
   return (
@@ -41,11 +43,21 @@ export const Layout = () => {
               </div>
             </div>
             <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-3">
                 <User className="w-5 h-5" />
                 <div className="text-sm">
                   <div className="font-medium">{user?.name}</div>
-                  <div className="text-gray-400 text-xs">{user?.role}</div>
+                  <div className="flex items-center space-x-2 mt-1">
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        user?.role === 'ADMIN'
+                          ? 'bg-purple-600 text-white'
+                          : 'bg-blue-500 text-white'
+                      }`}
+                    >
+                      {user?.role}
+                    </span>
+                  </div>
                 </div>
               </div>
               <button
@@ -63,16 +75,24 @@ export const Layout = () => {
       <div className="flex">
         <aside className="w-64 bg-white shadow-md min-h-[calc(100vh-4rem)]">
           <nav className="py-4">
-            {navItems.map(({ path, label, icon: Icon }) => (
-              <Link
-                key={path}
-                to={path}
-                className="flex items-center space-x-3 px-6 py-3 text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition"
-              >
-                <Icon className="w-5 h-5" />
-                <span>{label}</span>
-              </Link>
-            ))}
+            {navItems.map(({ path, label, icon: Icon, adminOnly }) => {
+              const navLink = (
+                <Link
+                  key={path}
+                  to={path}
+                  className="flex items-center space-x-3 px-6 py-3 text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition"
+                >
+                  <Icon className="w-5 h-5" />
+                  <span>{label}</span>
+                </Link>
+              );
+              
+              return adminOnly ? (
+                <AdminOnly key={path}>{navLink}</AdminOnly>
+              ) : (
+                navLink
+              );
+            })}
           </nav>
         </aside>
 

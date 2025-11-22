@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { Plus, Edit2, Check } from 'lucide-react';
 
 export const Deliveries = () => {
   const { isAdmin } = useAuth();
+  const { getWarehouses, getLocations, getProducts, getDocuments, addDocument, updateDocument, invalidateCache } = useCache();
   const [documents, setDocuments] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -23,10 +25,10 @@ export const Deliveries = () => {
 
   const loadData = async () => {
     const [docs, whs, locs, prods] = await Promise.all([
-      api.getDocuments('deliveries', statusFilter, ''),
-      api.getWarehouses(),
-      api.getLocations(),
-      api.getProducts()
+      getDocuments('deliveries', statusFilter),
+      getWarehouses(),
+      getLocations(),
+      getProducts()
     ]);
     setDocuments(docs);
     setWarehouses(whs);
@@ -75,14 +77,19 @@ export const Deliveries = () => {
     e.preventDefault();
     try {
       if (editingDoc) {
-        await api.updateDocument('deliveries', editingDoc.id, formData);
+        const updated = await api.updateDocument('deliveries', editingDoc.id, formData);
+        updateDocument('deliveries', editingDoc.id, updated);
+        setDocuments(prev => prev.map(d => d.id === editingDoc.id ? updated : d));
       } else {
-        await api.createDocument('deliveries', formData);
+        const newDoc = await api.createDocument('deliveries', formData);
+        addDocument('deliveries', newDoc);
+        setDocuments(prev => [...prev, newDoc]);
       }
       setShowModal(false);
-      loadData();
     } catch (error) {
       alert('Failed to save delivery: ' + error.message);
+      invalidateCache('deliveries');
+      loadData();
     }
   };
 
@@ -90,6 +97,7 @@ export const Deliveries = () => {
     if (!confirm('Confirm this delivery? This will update stock levels.')) return;
     try {
       await api.confirmDocument('deliveries', docId);
+      invalidateCache('deliveries');
       loadData();
     } catch (error) {
       alert('Failed to confirm: ' + error.message);

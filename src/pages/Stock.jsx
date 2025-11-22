@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { useAuth } from '../AuthContext';
 
 export const Stock = () => {
+  const { getWarehouses, getProducts } = useCache();
   const [searchParams] = useSearchParams();
   const [stock, setStock] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
@@ -23,7 +25,7 @@ export const Stock = () => {
   }, [filters]);
 
   const loadMasterData = async () => {
-    const [whs, prods] = await Promise.all([api.getWarehouses(), api.getProducts()]);
+    const [whs, prods] = await Promise.all([getWarehouses(), getProducts()]);
     setWarehouses(whs);
     setProducts(prods);
   };

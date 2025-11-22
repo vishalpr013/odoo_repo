@@ -9,7 +9,8 @@ from auth import (
     verify_password,
     create_access_token,
     get_current_user,
-    require_admin
+    require_admin,
+    allow_staff
 )
 
 app = FastAPI(title="Inventory Management API")
@@ -60,7 +61,6 @@ class DocumentLineCreate(BaseModel):
     quantity: float
 
 class DocumentCreate(BaseModel):
-    doc_type: str
     date: str
     warehouse_id: Optional[str] = None
     supplier_name: Optional[str] = None
@@ -82,6 +82,13 @@ def login(request: LoginRequest):
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Incorrect email or password",
             )
+        
+        # Check if user is approved
+        if not user.get("is_approved", True):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is pending approval. Please contact an administrator.",
+            )
 
         access_token = create_access_token(data={"sub": user["id"]})
         return {
@@ -99,6 +106,53 @@ def login(request: LoginRequest):
         cursor.close()
         conn.close()
 
+class SignupRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+    role: Optional[str] = "STAFF"  # Default to STAFF role for new signups
+
+@app.post("/auth/signup")
+def signup(request: SignupRequest):
+    conn, cursor = get_db_cursor()
+    try:
+        # Check if user already exists
+        cursor.execute("SELECT * FROM users WHERE email = %s", (request.email,))
+        existing_user = cursor.fetchone()
+        
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email already registered",
+            )
+        
+        # Hash the password
+        password_hash = get_password_hash(request.password)
+        
+        # Create new user (requires admin approval by default)
+        cursor.execute(
+            """INSERT INTO users (name, email, password_hash, role, is_approved)
+               VALUES (%s, %s, %s, %s, %s) RETURNING *""",
+            (request.name, request.email, password_hash, request.role, False)
+        )
+        conn.commit()
+        user = cursor.fetchone()
+        
+        # Return success message (user needs approval before login)
+        return {
+            "message": "Account created successfully! Please wait for admin approval before logging in.",
+            "user": {
+                "id": user["id"],
+                "name": user["name"],
+                "email": user["email"],
+                "role": user["role"],
+                "is_approved": user["is_approved"]
+            }
+        }
+    finally:
+        cursor.close()
+        conn.close()
+
 @app.get("/auth/me")
 def get_me(current_user: dict = Depends(get_current_user)):
     return {
@@ -108,6 +162,153 @@ def get_me(current_user: dict = Depends(get_current_user)):
         "role": current_user["role"],
         "default_warehouse_id": current_user["default_warehouse_id"]
     }
+
+# User Management Endpoints (Admin Only)
+@app.get("/users")
+def get_users(current_user: dict = Depends(require_admin)):
+    """Get all users (Admin only)"""
+    conn, cursor = get_db_cursor()
+    try:
+        cursor.execute("""
+            SELECT id, name, email, role, is_approved, created_at, updated_at
+            FROM users 
+            ORDER BY created_at DESC
+        """)
+        users = cursor.fetchall()
+        return [dict(u) for u in users]
+    finally:
+        cursor.close()
+        conn.close()
+
+class UserCreate(BaseModel):
+    name: str
+    email: str
+    password: str
+    role: str = "STAFF"
+
+class UserUpdate(BaseModel):
+    name: str
+    role: str
+
+@app.post("/users")
+def create_user(user: UserCreate, current_user: dict = Depends(require_admin)):
+    """Create new user (Admin only) - Auto-approved"""
+    conn, cursor = get_db_cursor()
+    try:
+        # Check if email already exists
+        cursor.execute("SELECT id FROM users WHERE email = %s", (user.email,))
+        if cursor.fetchone():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email already registered"
+            )
+        
+        # Hash password and create user (auto-approved since created by admin)
+        password_hash = get_password_hash(user.password)
+        cursor.execute(
+            """INSERT INTO users (name, email, password_hash, role, is_approved)
+               VALUES (%s, %s, %s, %s, %s)
+               RETURNING id, name, email, role, is_approved, created_at""",
+            (user.name, user.email, password_hash, user.role, True)
+        )
+        conn.commit()
+        new_user = cursor.fetchone()
+        return dict(new_user)
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.put("/users/{user_id}")
+def update_user(user_id: str, user: UserUpdate, current_user: dict = Depends(require_admin)):
+    """Update user (Admin only)"""
+    conn, cursor = get_db_cursor()
+    try:
+        cursor.execute(
+            """UPDATE users 
+               SET name = %s, role = %s, updated_at = NOW()
+               WHERE id = %s
+               RETURNING id, name, email, role, created_at, updated_at""",
+            (user.name, user.role, user_id)
+        )
+        conn.commit()
+        updated_user = cursor.fetchone()
+        if not updated_user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return dict(updated_user)
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.delete("/users/{user_id}")
+def delete_user(user_id: str, current_user: dict = Depends(require_admin)):
+    """Delete user (Admin only)"""
+    # Prevent deleting yourself
+    if user_id == current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot delete yourself"
+        )
+    
+    conn, cursor = get_db_cursor()
+    try:
+        cursor.execute("DELETE FROM users WHERE id = %s RETURNING id", (user_id,))
+        deleted = cursor.fetchone()
+        if not deleted:
+            raise HTTPException(status_code=404, detail="User not found")
+        conn.commit()
+        return {"message": "User deleted successfully"}
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.post("/users/{user_id}/approve")
+def approve_user(user_id: str, current_user: dict = Depends(require_admin)):
+    """Approve a user account (Admin only)"""
+    conn, cursor = get_db_cursor()
+    try:
+        cursor.execute(
+            """UPDATE users 
+               SET is_approved = TRUE, updated_at = NOW()
+               WHERE id = %s
+               RETURNING id, name, email, role, is_approved""",
+            (user_id,)
+        )
+        conn.commit()
+        updated_user = cursor.fetchone()
+        if not updated_user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {"message": "User approved successfully", "user": dict(updated_user)}
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.post("/users/{user_id}/disapprove")
+def disapprove_user(user_id: str, current_user: dict = Depends(require_admin)):
+    """Disapprove a user account (Admin only)"""
+    # Prevent disapproving yourself
+    if user_id == current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot disapprove yourself"
+        )
+    
+    conn, cursor = get_db_cursor()
+    try:
+        cursor.execute(
+            """UPDATE users 
+               SET is_approved = FALSE, updated_at = NOW()
+               WHERE id = %s
+               RETURNING id, name, email, role, is_approved""",
+            (user_id,)
+        )
+        conn.commit()
+        updated_user = cursor.fetchone()
+        if not updated_user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {"message": "User disapproved successfully", "user": dict(updated_user)}
+    finally:
+        cursor.close()
+        conn.close()
 
 @app.get("/warehouses")
 def get_warehouses(current_user: dict = Depends(get_current_user)):
@@ -148,6 +349,49 @@ def update_warehouse(warehouse_id: str, warehouse: WarehouseCreate, current_user
         if not result:
             raise HTTPException(status_code=404, detail="Warehouse not found")
         return dict(result)
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.delete("/warehouses/{warehouse_id}")
+def delete_warehouse(warehouse_id: str, current_user: dict = Depends(require_admin)):
+    """Delete warehouse (Admin only)"""
+    conn, cursor = get_db_cursor()
+    try:
+        # Check if warehouse has locations
+        cursor.execute("SELECT COUNT(*) as count FROM locations WHERE warehouse_id = %s", (warehouse_id,))
+        location_count = cursor.fetchone()
+        
+        if location_count and location_count['count'] > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot delete warehouse. It has {location_count['count']} location(s). Please delete or reassign locations first."
+            )
+        
+        # Check if warehouse has stock
+        cursor.execute(
+            """SELECT COUNT(*) as count FROM current_stock cs
+               JOIN locations l ON cs.location_id = l.id
+               WHERE l.warehouse_id = %s AND cs.quantity > 0""",
+            (warehouse_id,)
+        )
+        stock_count = cursor.fetchone()
+        
+        if stock_count and stock_count['count'] > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot delete warehouse. It has stock in {stock_count['count']} location(s). Please clear stock first."
+            )
+        
+        # Delete the warehouse
+        cursor.execute("DELETE FROM warehouses WHERE id = %s RETURNING id, name", (warehouse_id,))
+        deleted = cursor.fetchone()
+        
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Warehouse not found")
+        
+        conn.commit()
+        return {"message": f"Warehouse '{deleted['name']}' deleted successfully"}
     finally:
         cursor.close()
         conn.close()

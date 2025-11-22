@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { Plus, Eye, Edit2, Check } from 'lucide-react';
 
 export const Receipts = () => {
   const { isAdmin } = useAuth();
+  const { getWarehouses, getLocations, getProducts, getDocuments, addDocument, updateDocument, invalidateCache } = useCache();
   const navigate = useNavigate();
   const [documents, setDocuments] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
@@ -27,10 +29,10 @@ export const Receipts = () => {
 
   const loadData = async () => {
     const [docs, whs, locs, prods] = await Promise.all([
-      api.getDocuments('receipts', statusFilter, ''),
-      api.getWarehouses(),
-      api.getLocations(),
-      api.getProducts()
+      getDocuments('receipts', statusFilter),
+      getWarehouses(),
+      getLocations(),
+      getProducts()
     ]);
     setDocuments(docs);
     setWarehouses(whs);
@@ -85,14 +87,22 @@ export const Receipts = () => {
     e.preventDefault();
     try {
       if (editingDoc) {
-        await api.updateDocument('receipts', editingDoc.id, formData);
+        // Update existing document
+        const updated = await api.updateDocument('receipts', editingDoc.id, formData);
+        updateDocument('receipts', editingDoc.id, updated);
+        setDocuments(prev => prev.map(d => d.id === editingDoc.id ? updated : d));
       } else {
-        await api.createDocument('receipts', formData);
+        // Create new document
+        const newDoc = await api.createDocument('receipts', formData);
+        addDocument('receipts', newDoc);
+        setDocuments(prev => [...prev, newDoc]);
       }
       setShowModal(false);
-      loadData();
     } catch (error) {
       alert('Failed to save receipt: ' + error.message);
+      // Reload on error
+      invalidateCache('receipts');
+      loadData();
     }
   };
 
@@ -100,6 +110,8 @@ export const Receipts = () => {
     if (!confirm('Confirm this receipt? This will update stock levels.')) return;
     try {
       await api.confirmDocument('receipts', docId);
+      // Invalidate cache and reload to get updated status
+      invalidateCache('receipts');
       loadData();
     } catch (error) {
       alert('Failed to confirm: ' + error.message);

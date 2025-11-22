@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { LogIn } from 'lucide-react';
 
@@ -83,6 +83,13 @@ export const Login = () => {
           </button>
 
           <div className="text-center text-sm text-gray-600">
+            Don't have an account?{' '}
+            <Link to="/signup" className="text-green-600 hover:text-green-700 font-medium">
+              Sign Up
+            </Link>
+          </div>
+
+          <div className="text-center text-sm text-gray-600 pt-4 border-t">
             <p>Demo credentials:</p>
             <p className="font-mono text-xs mt-1">admin@inventory.com / admin123</p>
           </div>

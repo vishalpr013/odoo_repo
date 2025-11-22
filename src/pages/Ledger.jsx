@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { BookOpen } from 'lucide-react';
 
 export const Ledger = () => {
+  const { getProducts, getWarehouses, getLocations } = useCache();
   const [searchParams] = useSearchParams();
   const [ledger, setLedger] = useState([]);
   const [products, setProducts] = useState([]);
@@ -28,9 +30,9 @@ export const Ledger = () => {
 
   const loadMasterData = async () => {
     const [prods, whs, locs] = await Promise.all([
-      api.getProducts(),
-      api.getWarehouses(),
-      api.getLocations()
+      getProducts(),
+      getWarehouses(),
+      getLocations()
     ]);
     setProducts(prods);
     setWarehouses(whs);

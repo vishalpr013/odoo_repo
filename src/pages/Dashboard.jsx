@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { Package, AlertTriangle, FileText, Truck, ArrowLeftRight, TrendingDown } from 'lucide-react';
 
 export const Dashboard = () => {
+  const { getProducts, getWarehouses, getLocations, getUsers } = useCache();
   const [summary, setSummary] = useState(null);
   const [riskAlerts, setRiskAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -11,6 +13,14 @@ export const Dashboard = () => {
   useEffect(() => {
     const loadData = async () => {
       try {
+        // Pre-cache all master data for faster navigation
+        Promise.all([
+          getProducts(),
+          getWarehouses(),
+          getLocations(),
+          getUsers()
+        ]).catch(err => console.error('Failed to pre-cache data:', err));
+        
         const [summaryData, alertsData] = await Promise.all([
           api.getDashboardSummary(),
           api.getRiskAlerts()

@@ -19,6 +19,19 @@ export const api = {
     return response.json();
   },
 
+  async signup(name, email, password) {
+    const response = await fetch(`${API_URL}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password })
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
+    return response.json();
+  },
+
   async getMe() {
     const response = await fetch(`${API_URL}/auth/me`, {
       headers: getAuthHeaders()
@@ -52,6 +65,18 @@ export const api = {
       body: JSON.stringify(data)
     });
     if (!response.ok) throw new Error('Failed to update warehouse');
+    return response.json();
+  },
+
+  async deleteWarehouse(id) {
+    const response = await fetch(`${API_URL}/warehouses/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
     return response.json();
   },
 
@@ -245,6 +270,77 @@ export const api = {
       headers: getAuthHeaders()
     });
     if (!response.ok) throw new Error('Failed to search');
+    return response.json();
+  },
+
+  // User Management (Admin only)
+  async getUsers() {
+    const response = await fetch(`${API_URL}/users`, {
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) throw new Error('Failed to fetch users');
+    return response.json();
+  },
+
+  async createUser(data) {
+    const response = await fetch(`${API_URL}/users`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
+    return response.json();
+  },
+
+  async updateUser(id, data) {
+    const response = await fetch(`${API_URL}/users/${id}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
+    return response.json();
+  },
+
+  async deleteUser(id) {
+    const response = await fetch(`${API_URL}/users/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
+    return response.json();
+  },
+
+  async approveUser(id) {
+    const response = await fetch(`${API_URL}/users/${id}/approve`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
+    return response.json();
+  },
+
+  async disapproveUser(id) {
+    const response = await fetch(`${API_URL}/users/${id}/disapprove`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw { response: { data: error } };
+    }
     return response.json();
   }
 };

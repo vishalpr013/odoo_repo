@@ -1,22 +1,35 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
-import { Plus, Edit2 } from 'lucide-react';
+import { Plus, Edit2, Trash2 } from 'lucide-react';
 
 export const Warehouses = () => {
   const { isAdmin } = useAuth();
+  const { getWarehouses, addWarehouse, updateWarehouseCache, removeWarehouse } = useCache();
   const [warehouses, setWarehouses] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingWarehouse, setEditingWarehouse] = useState(null);
   const [formData, setFormData] = useState({ name: '', address: '' });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     loadData();
   }, []);
 
   const loadData = async () => {
-    const data = await api.getWarehouses();
-    setWarehouses(data);
+    try {
+      setLoading(true);
+      setError('');
+      const data = await getWarehouses();
+      setWarehouses(data);
+    } catch (err) {
+      console.error('Failed to load warehouses:', err);
+      setError('Failed to load warehouses. Please check if the backend server is running.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleAdd = () => {
@@ -35,14 +48,46 @@ export const Warehouses = () => {
     e.preventDefault();
     try {
       if (editingWarehouse) {
+        // Optimistic update
+        const updatedWarehouse = { ...editingWarehouse, ...formData };
+        updateWarehouseCache(updatedWarehouse);
+        setWarehouses(prev => prev.map(w => w.id === editingWarehouse.id ? updatedWarehouse : w));
+        
+        // API call
         await api.updateWarehouse(editingWarehouse.id, formData);
       } else {
-        await api.createWarehouse(formData);
+        // API call first for new warehouse to get ID
+        const newWarehouse = await api.createWarehouse(formData);
+        
+        // Update cache
+        addWarehouse(newWarehouse);
+        setWarehouses(prev => [...prev, newWarehouse]);
       }
       setShowModal(false);
-      loadData();
     } catch (error) {
       alert('Failed to save warehouse: ' + error.message);
+      // Reload on error to fix optimistic update
+      loadData();
+    }
+  };
+
+  const handleDelete = async (warehouse) => {
+    if (!confirm(`Are you sure you want to delete warehouse "${warehouse.name}"?`)) {
+      return;
+    }
+
+    try {
+      // Optimistic update
+      removeWarehouse(warehouse.id);
+      setWarehouses(prev => prev.filter(w => w.id !== warehouse.id));
+      
+      // API call
+      await api.deleteWarehouse(warehouse.id);
+    } catch (error) {
+      const errorMsg = error.response?.data?.detail || 'Failed to delete warehouse';
+      alert(errorMsg);
+      // Reload on error to fix optimistic update
+      loadData();
     }
   };
 
@@ -61,32 +106,70 @@ export const Warehouses = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-lg shadow-md p-6">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-gray-200">
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Name</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Address</th>
-              {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Actions</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {warehouses.map((warehouse) => (
+      {loading && (
+        <div className="bg-white rounded-lg shadow-md p-12 text-center">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <p className="mt-4 text-gray-600">Loading warehouses...</p>
+        </div>
+      )}
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <p className="text-red-700">{error}</p>
+          <button 
+            onClick={loadData} 
+            className="mt-2 text-red-600 underline hover:text-red-700"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="bg-white rounded-lg shadow-md p-6">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200">
+                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Name</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Address</th>
+                {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {warehouses.map((warehouse) => (
               <tr key={warehouse.id} className="border-b border-gray-100 hover:bg-gray-50">
                 <td className="py-3 px-4 font-medium">{warehouse.name}</td>
                 <td className="py-3 px-4 text-gray-600">{warehouse.address || '-'}</td>
                 {isAdmin && (
-                  <td className="py-3 px-4">
-                    <button onClick={() => handleEdit(warehouse)} className="text-blue-600 hover:text-blue-700">
+                  <td className="py-3 px-4 space-x-3">
+                    <button 
+                      onClick={() => handleEdit(warehouse)} 
+                      className="text-blue-600 hover:text-blue-700 transition inline-flex items-center"
+                      title="Edit warehouse"
+                    >
                       <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button 
+                      onClick={() => handleDelete(warehouse)} 
+                      className="text-red-600 hover:text-red-700 transition inline-flex items-center"
+                      title="Delete warehouse"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </td>
                 )}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              ))}
+            </tbody>
+          </table>
+
+          {warehouses.length === 0 && (
+            <div className="text-center py-8 text-gray-500">
+              No warehouses found. Click "Add Warehouse" to create one.
+            </div>
+          )}
+        </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">

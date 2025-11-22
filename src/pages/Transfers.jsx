@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { Plus, Edit2, Check } from 'lucide-react';
 
 export const Transfers = () => {
   const { isAdmin } = useAuth();
+  const { getWarehouses, getLocations, getProducts, getDocuments, addDocument, updateDocument, invalidateCache } = useCache();
   const [documents, setDocuments] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -17,7 +19,7 @@ export const Transfers = () => {
   useEffect(() => { loadData(); }, [statusFilter]);
 
   const loadData = async () => {
-    const [docs, whs, locs, prods] = await Promise.all([api.getDocuments('transfers', statusFilter, ''), api.getWarehouses(), api.getLocations(), api.getProducts()]);
+    const [docs, whs, locs, prods] = await Promise.all([getDocuments('transfers', statusFilter), getWarehouses(), getLocations(), getProducts()]);
     setDocuments(docs); setWarehouses(whs); setLocations(locs); setProducts(prods);
   };
 
@@ -39,14 +41,30 @@ export const Transfers = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      if (editingDoc) { await api.updateDocument('transfers', editingDoc.id, formData); } else { await api.createDocument('transfers', formData); }
-      setShowModal(false); loadData();
-    } catch (error) { alert('Failed to save transfer: ' + error.message); }
+      if (editingDoc) { 
+        const updated = await api.updateDocument('transfers', editingDoc.id, formData);
+        updateDocument('transfers', editingDoc.id, updated);
+        setDocuments(prev => prev.map(d => d.id === editingDoc.id ? updated : d));
+      } else { 
+        const newDoc = await api.createDocument('transfers', formData);
+        addDocument('transfers', newDoc);
+        setDocuments(prev => [...prev, newDoc]);
+      }
+      setShowModal(false);
+    } catch (error) { 
+      alert('Failed to save transfer: ' + error.message);
+      invalidateCache('transfers');
+      loadData();
+    }
   };
 
   const handleConfirm = async (docId) => {
     if (!confirm('Confirm this transfer? This will update stock levels.')) return;
-    try { await api.confirmDocument('transfers', docId); loadData(); } catch (error) { alert('Failed to confirm: ' + error.message); }
+    try { 
+      await api.confirmDocument('transfers', docId);
+      invalidateCache('transfers');
+      loadData();
+    } catch (error) { alert('Failed to confirm: ' + error.message); }
   };
 
   const fromLocations = formData.from_warehouse_id ? locations.filter(l => l.warehouse_id === formData.from_warehouse_id) : [];

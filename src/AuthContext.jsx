@@ -36,15 +36,36 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
+  const signup = async (name, email, password) => {
+    const data = await api.signup(name, email, password);
+    // New signup doesn't return token anymore (needs approval)
+    // Just return the response
+    return data;
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     setUser(null);
   };
 
+  // Role checks
   const isAdmin = user?.role === 'ADMIN';
+  const isStaff = user?.role === 'STAFF';
+  const canConfirm = isAdmin; // Only admins can confirm documents
+  const canEditMasterData = isAdmin; // Only admins can edit master data
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading, isAdmin }}>
+    <AuthContext.Provider value={{ 
+      user, 
+      login, 
+      signup, 
+      logout, 
+      loading, 
+      isAdmin,
+      isStaff,
+      canConfirm,
+      canEditMasterData
+    }}>
       {children}
     </AuthContext.Provider>
   );

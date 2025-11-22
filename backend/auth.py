@@ -72,9 +72,19 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
         conn.close()
 
 def require_admin(current_user: dict = Depends(get_current_user)):
+    """Requires user to have ADMIN role. Raises 403 if not."""
     if current_user["role"] != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin privileges required",
+            detail="Admin privileges required. Only admins can perform this action.",
+        )
+    return current_user
+
+def allow_staff(current_user: dict = Depends(get_current_user)):
+    """Allows both ADMIN and STAFF roles. Just validates authentication."""
+    if current_user["role"] not in ["ADMIN", "STAFF"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Staff or Admin privileges required",
         )
     return current_user

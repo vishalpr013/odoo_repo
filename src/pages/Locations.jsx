@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import { useCache } from '../CacheContext';
 import { api } from '../api';
 import { Plus, Edit2 } from 'lucide-react';
 
 export const Locations = () => {
   const { isAdmin } = useAuth();
+  const { getWarehouses, getLocations, addLocation, updateLocationCache } = useCache();
   const [locations, setLocations] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState('');
@@ -21,12 +23,12 @@ export const Locations = () => {
   }, [selectedWarehouse]);
 
   const loadWarehouses = async () => {
-    const data = await api.getWarehouses();
+    const data = await getWarehouses();
     setWarehouses(data);
   };
 
   const loadLocations = async () => {
-    const data = await api.getLocations(selectedWarehouse);
+    const data = await getLocations(selectedWarehouse);
     setLocations(data);
   };
 
@@ -46,14 +48,32 @@ export const Locations = () => {
     e.preventDefault();
     try {
       if (editingLocation) {
+        // Optimistic update
+        const warehouse = warehouses.find(w => w.id === formData.warehouse_id);
+        const updatedLocation = { 
+          ...editingLocation, 
+          ...formData,
+          warehouse_name: warehouse?.name 
+        };
+        updateLocationCache(updatedLocation);
+        setLocations(prev => prev.map(l => l.id === editingLocation.id ? updatedLocation : l));
+        
+        // API call
         await api.updateLocation(editingLocation.id, formData);
       } else {
-        await api.createLocation(formData);
+        // API call first to get ID
+        const newLocation = await api.createLocation(formData);
+        
+        // Update cache
+        addLocation(newLocation);
+        // Reload to get proper warehouse_name
+        loadLocations();
       }
       setShowModal(false);
-      loadLocations();
     } catch (error) {
       alert('Failed to save location: ' + error.message);
+      // Reload on error to fix optimistic update
+      loadLocations();
     }
   };
 
